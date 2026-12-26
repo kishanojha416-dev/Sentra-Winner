@@ -189,6 +189,9 @@ class SentraCoreUnitTest {
         val wsUrl = LocalBackendClient.buildWebSocketUrl("192.168.1.25", 8000, "ADM-1234", "dev1", "IIST Block A")
         assertTrue(wsUrl != null && wsUrl.startsWith("ws://192.168.1.25:8000/ws?"))
         assertNull(LocalBackendClient.buildWebSocketUrl("8.8.8.8", 8000, "ADM-1234", "dev1", "IIST Block A"))
+        assertNull(LocalBackendClient.buildWebSocketUrl("https://sentra-backend-hksc.onrender.com", 8000, "private-test-code", "dev1", "IIST Block A"))
+        assertNull(LocalBackendClient.buildHttpBaseUrl("https://user:password@sentra.example.edu", 443))
+        assertNull(LocalBackendClient.buildHttpBaseUrl("https://sentra.example.edu/?code=secret", 443))
     }
 
     @Test
