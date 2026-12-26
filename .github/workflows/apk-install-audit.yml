@@ -1,0 +1,48 @@
+name: SENTRA APK installation audit
+on:
+  push:
+    branches: [sentra-2/apk-install-audit]
+    paths: ['.github/workflows/apk-install-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Download published APK and verify checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download sentra-2.0-cloud-pilot-test1 --repo "$GITHUB_REPOSITORY" --pattern sentra-cloud-pilot.apk
+          echo "623d77d2c29ffb5b2010d5cd02c8a37375e8e3093b1af5603236e17b8646eaa2  sentra-cloud-pilot.apk" | sha256sum -c -
+          unzip -tq sentra-cloud-pilot.apk
+      - name: Install official Android verification tools
+        run: |
+          set -e
+          SDK_ROOT="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools" "$RUNNER_TEMP/android-tools-unzip"
+          curl -fsSL --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip -o "$RUNNER_TEMP/android-tools.zip"
+          echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  $RUNNER_TEMP/android-tools.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/android-tools.zip" -d "$RUNNER_TEMP/android-tools-unzip"
+          mv "$RUNNER_TEMP/android-tools-unzip/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+          export ANDROID_HOME="$SDK_ROOT" ANDROID_SDK_ROOT="$SDK_ROOT"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "build-tools;36.0.0"
+      - name: Verify both APKs and compare installation metadata
+        run: |
+          set -euo pipefail
+          TOOLS="$RUNNER_TEMP/android-sdk/build-tools/36.0.0"
+          for apk in sentra-cloud-pilot.apk releases/sentra-debug.apk; do
+            echo "=== $apk ==="
+            "$TOOLS/apksigner" verify --verbose --print-certs "$apk"
+            "$TOOLS/aapt" dump badging "$apk" | grep -E '^(package:|sdkVersion:|targetSdkVersion:|native-code:|application-label:)' || true
+            unzip -Z1 "$apk" | grep '^lib/' | cut -d/ -f2 | sort -u || true
+          done
