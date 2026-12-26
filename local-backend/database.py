@@ -1,7 +1,7 @@
 """
 SENTRA Local Prototype SQLite Data Layer.
 
-Stores device registrations (strictly capped at max 5 approved test devices),
+Stores device registrations (5 approved LAN test devices, or 10 for the explicit cloud pilot),
 emergency incidents, per-device dispatch attempts, and student safety
 acknowledgements using parameterized SQLite queries in WAL mode.
 """
@@ -12,16 +12,18 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 HARD_MAX_TEST_DEVICES = 5
+CLOUD_PILOT_MAX_TEST_DEVICES = 10
 
 
 class DeviceLimitExceededError(Exception):
-    """Raised when registering a 6th distinct test device exceeds the prototype cap."""
+    """Raised when registering a distinct device would exceed its test cap."""
 
 
 class SentraLocalDatabase:
-    def __init__(self, db_path: str = "sentra_local.db", max_test_devices: int = HARD_MAX_TEST_DEVICES):
+    def __init__(self, db_path: str = "sentra_local.db", max_test_devices: int = HARD_MAX_TEST_DEVICES, *, cloud_pilot: bool = False):
         self.db_path = db_path
-        self.max_test_devices = max(1, min(int(max_test_devices), HARD_MAX_TEST_DEVICES))
+        hard_cap = CLOUD_PILOT_MAX_TEST_DEVICES if cloud_pilot else HARD_MAX_TEST_DEVICES
+        self.max_test_devices = max(1, min(int(max_test_devices), hard_cap))
         self._lock = threading.RLock()
         self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
