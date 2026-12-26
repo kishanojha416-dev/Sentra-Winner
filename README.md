@@ -35,6 +35,19 @@ This prerelease supports HTTPS Render backend registration, case-sensitive maske
 
 ---
 
+## Cloud pilot milestone — 26 December 2026
+
+Team Sentinel Squad completed an internet-hosted, restricted test pilot: the Render FastAPI backend and Firebase Cloud Messaging integration were deployed, one admin phone and one student phone were paired, and the team reported successful cloud notification delivery. The laptop is no longer required to run the backend. The bundled emergency sound preview was also verified; the server notification channel was aligned with the installed Android app.
+
+- [Render pilot backend source](https://github.com/kishanojha416-dev/Sentra-Winner/tree/sentra-2/render-pilot/local-backend)
+- [Android pilot source](https://github.com/kishanojha416-dev/Sentra-Winner/tree/sentra-2/android-cloud-pilot)
+
+The current service is drill-only and limited to three consenting test devices. Registration and alert history on the server are in memory and may disappear on restart or redeployment; re-register both phones and verify the health endpoint before a test. Wait at least 60 seconds between drills. Use matching campus-zone names or Entire Campus for a controlled test. Firebase acceptance is not proof of device receipt or student acknowledgement.
+
+**Next before production:** durable storage and secure enrollment lifecycle, consistent approved campus zone identifiers, stable APK signing, explicit delivery diagnostics, physical-device validation of alarm sound and acknowledgement, and validated offline fallback. Render Free can sleep; do not rely on this pilot for real emergencies.
+
+---
+
 ## Building the Debug APK
 
 Run from the project root:
