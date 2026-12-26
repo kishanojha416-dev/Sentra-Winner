@@ -1,0 +1,31 @@
+name: SENTRA Android cloud pilot
+on:
+  push:
+    branches: [sentra-2/android-cloud-pilot]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare SDK and Firebase client config
+        run: |
+          sdkmanager "platforms;android-36.1" "build-tools;36.0.0"
+          cp public/assets/aistudio/google-services_89b7bc4a.json app/google-services.json
+          keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SENTRA Test,O=Sentinel Squad,C=IN"
+          chmod +x gradlew
+      - name: Build test APK and run core tests
+        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest --tests com.example.SentraCoreUnitTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sentra-cloud-pilot-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 1
