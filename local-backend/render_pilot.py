@@ -7,11 +7,12 @@ import json
 from typing import Annotated
 from fastapi import FastAPI, Header, HTTPException, Depends, Query, Request
 from pydantic import BaseModel, Field
-from database import SentraLocalDatabase
+from database import DeviceLimitExceededError, SentraLocalDatabase, CLOUD_PILOT_MAX_TEST_DEVICES
 from firebase_service import LocalFirebaseService
 
 PREFIX = "[SENTRA TEST] "
 PROJECT = "sentra-e9135"
+PILOT_SLOTS = ("ADMIN",) + tuple(f"STUDENT_{i}" for i in range(1, 10))
 
 class Register(BaseModel):
     deviceId: str = Field(min_length=3, max_length=120)
@@ -35,10 +36,10 @@ class Resolve(BaseModel):
 
 def create_app(db=None, fcm=None, codes=None, push_enabled=None):
     # Ephemeral by design on Render Free. All test accounts must re-enrol after restart.
-    db = db or SentraLocalDatabase(":memory:", max_test_devices=3)
+    db = db or SentraLocalDatabase(":memory:", max_test_devices=CLOUD_PILOT_MAX_TEST_DEVICES, cloud_pilot=True)
     if codes is None:
-        codes = {slot: os.environ.get("SENTRA_" + slot + "_CODE", "") for slot in ("ADMIN", "STUDENT_1", "STUDENT_2")}
-    valid = {slot: code for slot, code in codes.items() if len(code) >= 32}
+        codes = {slot: os.environ.get("SENTRA_" + slot + "_CODE", "") for slot in PILOT_SLOTS}
+    valid = {slot: code for slot, code in codes.items() if slot in PILOT_SLOTS and isinstance(code, str) and 32 <= len(code) <= 256}
     if len(set(valid.values())) != len(valid):
         raise RuntimeError("Pilot credentials must be distinct.")
     if push_enabled is None:
@@ -116,7 +117,7 @@ def create_app(db=None, fcm=None, codes=None, push_enabled=None):
         return {"status":"OK", "mode":"LOCAL_PROTOTYPE", "cloudPilot":True,
                 "testOnly":True, "storage":"EPHEMERAL", "firebaseReady":ready(),
                 "firebaseProjectId":PROJECT, "firebaseStatus":"Test push enabled" if ready() else "Test push disabled",
-                "registeredDevices":total, "registeredStudents":students, "maxTestDevices":3, "activeWsConnections":0}
+                "registeredDevices":total, "registeredStudents":students, "maxTestDevices":db.max_test_devices, "activeWsConnections":0}
 
     @app.post("/devices/register")
     async def register(req: Register, slot: str = Depends(authenticate)):
@@ -130,16 +131,19 @@ def create_app(db=None, fcm=None, codes=None, push_enabled=None):
         if slot != "ADMIN" and req.fcmToken and any(d["deviceId"] != device_id and d.get("fcmToken") == req.fcmToken for d in db.list_devices(include_tokens=True)):
             raise HTTPException(409, "Token already enrolled.")
         role = "ADMIN" if slot == "ADMIN" else "STUDENT"
-        db.register_device(device_id, slot, role, req.campusZone, req.fcmToken if role == "STUDENT" else "")
+        try:
+            db.register_device(device_id, slot, role, req.campusZone, req.fcmToken if role == "STUDENT" else "")
+        except DeviceLimitExceededError as exc:
+            raise HTTPException(409, str(exc)) from exc
         bound[slot] = device_id
         total, students = db.count_registered_devices()
-        return {"status":"OK","role":role,"approved":True,"deviceId":device_id,"message":"Test device registered", "registeredDevices":total,"registeredStudents":students,"maxTestDevices":3}
+        return {"status":"OK","role":role,"approved":True,"deviceId":device_id,"message":"Test device registered", "registeredDevices":total,"registeredStudents":students,"maxTestDevices":db.max_test_devices}
 
     @app.get("/devices")
     async def devices(slot: str = Depends(admin)):
         enrolled(slot)
         total, students = db.count_registered_devices()
-        return {"devices":db.list_devices(),"registeredDevices":total,"registeredStudents":students,"maxTestDevices":3}
+        return {"devices":db.list_devices(),"registeredDevices":total,"registeredStudents":students,"maxTestDevices":db.max_test_devices}
 
     @app.post("/alerts/create")
     async def create(req: Alert, slot: str = Depends(admin)):

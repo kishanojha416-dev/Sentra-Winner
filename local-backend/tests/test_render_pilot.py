@@ -2,6 +2,7 @@
 import unittest
 from fastapi.testclient import TestClient
 from render_pilot import create_app
+from database import SentraLocalDatabase, DeviceLimitExceededError
 
 CODES = {"ADMIN":"a"*40,"STUDENT_1":"b"*40,"STUDENT_2":"c"*40}
 def headers(slot):
@@ -61,6 +62,47 @@ class RenderPilotTests(unittest.TestCase):
     def test_invalid_or_missing_credentials_fail_closed(self):
         client=TestClient(create_app(codes={"ADMIN":"weak"},push_enabled=False))
         self.assertEqual(client.get("/alerts/history",headers={"X-Sentra-Pairing-Code":"weak"}).status_code,401)
+
+    def test_ten_device_pilot_and_nine_individual_push_targets(self):
+        from types import SimpleNamespace
+        codes = {"ADMIN": "a"*40, **{f"STUDENT_{i}": f"student{i}-" + "z"*40 for i in range(1, 10)}}
+        codes["STUDENT_10"] = "not-allowed-" + "q"*40
+        class FakeFcm:
+            is_ready = True
+            def __init__(self):
+                self.calls = []
+            def send_to_devices(self, **kwargs):
+                self.calls.append(kwargs)
+                return [SimpleNamespace(device_id=d["deviceId"], accepted=True, unregistered=False) for d in kwargs["devices"]]
+        fake = FakeFcm()
+        client = TestClient(create_app(codes=codes, push_enabled=True, fcm=fake))
+        def enroll(slot, device, token):
+            return client.post("/devices/register", headers={"X-Sentra-Pairing-Code":codes[slot]}, json={"deviceId":device,"fcmToken":token})
+        self.assertEqual(enroll("ADMIN","admin-phone","admin-token").status_code,200)
+        for i in range(1, 10):
+            result=enroll(f"STUDENT_{i}", f"phone-{i}", f"token-{i}")
+            self.assertEqual(result.status_code,200)
+            self.assertEqual(result.json()["maxTestDevices"],10)
+        health=client.get("/health").json()
+        self.assertEqual((health["registeredDevices"],health["registeredStudents"],health["maxTestDevices"]),(10,9,10))
+        self.assertEqual(enroll("STUDENT_10","phone-10","token-10").status_code,401)
+        self.assertEqual(enroll("STUDENT_1","replacement","replacement-token").status_code,409)
+        self.assertEqual(enroll("STUDENT_1","phone-1","token-2").status_code,409)
+        self.assertEqual(enroll("STUDENT_1","phone-1","token-1").status_code,200)
+        result=client.post("/alerts/create",headers={"X-Sentra-Pairing-Code":codes["ADMIN"]},json={"instructions":"Drill","targetZones":["Entire Campus"]}).json()
+        self.assertEqual((result["targetedStudentsCount"],result["fcmAcceptedCount"]),(9,9))
+        self.assertEqual({d["deviceId"] for d in fake.calls[0]["devices"]},{f"phone-{i}" for i in range(1,10)})
+        self.assertTrue(fake.calls[0]["instructions"].startswith("[SENTRA TEST]"))
+
+    def test_database_caps_preserve_lan_limit(self):
+        lan=SentraLocalDatabase(":memory:",max_test_devices=99)
+        self.assertEqual(lan.max_test_devices,5)
+        db=SentraLocalDatabase(":memory:",max_test_devices=99,cloud_pilot=True)
+        self.assertEqual(db.max_test_devices,10)
+        for i in range(10):
+            db.register_device(f"phone-{i}","tester","STUDENT","Block A",f"token-{i}")
+        with self.assertRaises(DeviceLimitExceededError):
+            db.register_device("extra-phone","tester","STUDENT","Block A","extra-token")
 
 if __name__ == "__main__":
     unittest.main()
