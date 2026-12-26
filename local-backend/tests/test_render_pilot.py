@@ -57,6 +57,25 @@ class RenderPilotTests(unittest.TestCase):
         self.assertEqual(result["fcmAcceptedCount"],1)
         self.assertEqual([d["deviceId"] for d in fake.calls[0]["devices"]],["student-one"])
         self.assertTrue(fake.calls[0]["instructions"].startswith("[SENTRA TEST]"))
+        payload={"incidentId":result["incidentId"],"instructions":"Drill","targetZones":["Block A"]}
+        repeat=client.post("/alerts/create",headers=headers("ADMIN"),json=payload).json()
+        self.assertTrue(repeat["duplicate"])
+        self.assertEqual(repeat["targetedStudentsCount"],1)
+        self.assertEqual(repeat["fcmAcceptedCount"],1)
+        self.assertEqual(len(fake.calls),1)
+
+    def test_no_matching_students_is_explicit(self):
+        class FakeFcm:
+            is_ready = True
+            def send_to_devices(self, **kwargs):
+                raise AssertionError("No device should be targeted")
+        client=TestClient(create_app(codes=CODES,push_enabled=True,fcm=FakeFcm()))
+        for slot, device, zone in (("ADMIN","admin-phone","Block A"),("STUDENT_1","student-one","Block B")):
+            self.assertEqual(client.post("/devices/register",headers=headers(slot),json={"deviceId":device,"campusZone":zone}).status_code,200)
+        result=client.post("/alerts/create",headers=headers("ADMIN"),json={"instructions":"Drill","targetZones":["Block A"]}).json()
+        self.assertEqual(result["targetedStudentsCount"],0)
+        self.assertEqual(result["deliveryChannel"],"TEST_SAVED_NO_PUSH")
+        self.assertIn("no matching registered students",result["message"])
 
     def test_invalid_or_missing_credentials_fail_closed(self):
         client=TestClient(create_app(codes={"ADMIN":"weak"},push_enabled=False))
