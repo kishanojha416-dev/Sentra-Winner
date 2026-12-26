@@ -233,6 +233,9 @@ def lambda_handler(event: dict, context: Any):
     if not caller_sub:
         return _response(401, {"message": "Unauthorized: Verified Cognito identity required"})
 
+    if not _extract_groups(event).intersection({"ADMIN", "OPERATOR", "FACULTY", "STAFF", "STUDENT"}):
+        return _response(403, {"message": "Forbidden: Campus role assignment required"})
+
     caller_role = _extract_caller_role(event)
     tables = _tables()
     now_ms = int(time.time() * 1000)
