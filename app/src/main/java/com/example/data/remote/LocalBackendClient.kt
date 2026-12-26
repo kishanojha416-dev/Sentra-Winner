@@ -3,6 +3,7 @@ package com.example.data.remote
 import com.example.domain.LocalIncidentAckSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -75,10 +76,17 @@ class LocalBackendClient(
     baseOkHttpClient: OkHttpClient
 ) {
     private val client: OkHttpClient = baseOkHttpClient.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .writeTimeout(8, TimeUnit.SECONDS)
         .callTimeout(10, TimeUnit.SECONDS)
+        .build()
+
+    private val cloudHealthClient = client.newBuilder()
+        .readTimeout(75, TimeUnit.SECONDS)
+        .callTimeout(80, TimeUnit.SECONDS)
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -87,7 +95,7 @@ class LocalBackendClient(
         val baseUrl = buildHttpBaseUrl(rawIp, port)
             ?: return@withContext LocalHealthResult(
                 reachable = false,
-                error = "Enter a valid private LAN IP (e.g., 192.168.1.42)"
+                error = "Enter a private LAN IP or an HTTPS cloud server URL."
             )
         try {
             val req = Request.Builder()
@@ -95,7 +103,8 @@ class LocalBackendClient(
                 .get()
                 .header("Accept", "application/json")
                 .build()
-            client.newCall(req).execute().use { resp ->
+            val healthClient = if (baseUrl.startsWith("https://")) cloudHealthClient else client
+            healthClient.newCall(req).execute().use { resp ->
                 val bodyStr = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
                     return@withContext LocalHealthResult(reachable = false, error = "Server returned HTTP ${resp.code}")
@@ -379,7 +388,9 @@ class LocalBackendClient(
             val trimmed = rawIpOrUrl.trim().trimEnd('/')
             if (trimmed.isBlank()) return null
             if (trimmed.startsWith("https://", ignoreCase = true)) {
-                return trimmed
+                val url = trimmed.toHttpUrlOrNull() ?: return null
+                if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.query != null || url.fragment != null || url.encodedPath != "/") return null
+                return url.toString().trimEnd('/')
             }
             val cleanHost = trimmed
                 .removePrefix("http://")
@@ -400,7 +411,8 @@ class LocalBackendClient(
         ): String? {
             val httpBase = buildHttpBaseUrl(rawIpOrUrl, port) ?: return null
             val wsBase = when {
-                httpBase.startsWith("https://") -> "wss://" + httpBase.removePrefix("https://")
+                // Public HTTPS pilot uses authenticated HTTP and FCM only; never put a cloud pairing code in a URL.
+                httpBase.startsWith("https://") -> return null
                 httpBase.startsWith("http://") -> "ws://" + httpBase.removePrefix("http://")
                 else -> return null
             }
