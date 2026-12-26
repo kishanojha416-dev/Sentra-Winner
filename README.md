@@ -24,9 +24,14 @@
 
 ## Download Android APK
 
-A pre-built, installable debug APK (`22 MB`, signed with the project debug keystore) is included in this repository:
+**SENTRA 2.0 — Cloud Pilot Test APK (Android 8.0+)**
 
-- **APK File:** [`releases/sentra-debug.apk`](releases/sentra-debug.apk)
+- **[Download SENTRA APK directly](https://github.com/kishanojha416-dev/Sentra-Winner/releases/download/sentra-2.0-cloud-pilot-test1/sentra-cloud-pilot.apk)** (21.6 MiB)
+- [Release notes](https://github.com/kishanojha416-dev/Sentra-Winner/releases/tag/sentra-2.0-cloud-pilot-test1) · [Cloud pilot source](https://github.com/kishanojha416-dev/Sentra-Winner/tree/sentra-2/android-cloud-pilot)
+
+This prerelease supports HTTPS Render backend registration, case-sensitive masked pairing codes, and controlled Firebase test push delivery. It is debug-signed, so backing up local data and uninstalling the older APK may be necessary before installing. The earlier hackathon APK remains archived in the repository for historical reference; do not use it for internet-hosted pairing.
+
+**Controlled test only:** Free hosting sleeps and resets in-memory data on restart. Not a production emergency system.
 
 ---
 
