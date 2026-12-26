@@ -664,7 +664,7 @@ fun SettingsDiagnosticsScreen(
     if (showLocalServerDialog) {
         var ipInput by rememberSaveable { mutableStateOf(settings.localServerIp) }
         var portInput by rememberSaveable { mutableStateOf(settings.localServerPort.toString()) }
-        var pairingCodeInput by rememberSaveable { mutableStateOf(savedLocalPairingCode) }
+        var pairingCodeInput by remember { mutableStateOf(savedLocalPairingCode) }
         AlertDialog(
             onDismissRequest = { showLocalServerDialog = false },
             properties = DialogProperties(dismissOnClickOutside = false),
@@ -676,15 +676,15 @@ fun SettingsDiagnosticsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Connect to your Ubuntu laptop over private LAN Wi-Fi. Use the Admin or Student pairing code printed in the server terminal.",
+                        text = "Enter an HTTPS cloud pilot URL or a private LAN server IP. Use the individual test-device code issued by your administrator. Cloud mode uses Firebase push, not LAN WebSockets.",
                         style = MaterialTheme.typography.bodySmall,
                         color = ext.secondaryText
                     )
                     OutlinedTextField(
                         value = ipInput,
                         onValueChange = { ipInput = it.trim() },
-                        label = { Text("Local Server IP Address") },
-                        placeholder = { Text("192.168.1.25") },
+                        label = { Text("Server URL or LAN IP") },
+                        placeholder = { Text("https://sentra-backend-hksc.onrender.com") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -702,9 +702,11 @@ fun SettingsDiagnosticsScreen(
                     )
                     OutlinedTextField(
                         value = pairingCodeInput,
-                        onValueChange = { pairingCodeInput = it.trim().uppercase() },
+                        onValueChange = { pairingCodeInput = it.trim() },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         label = { Text("Device Pairing Code") },
-                        placeholder = { Text("ADM-XXXX-XXXX or STU-XXXX-XXXX") },
+                        placeholder = { Text("Individual pairing code") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -722,7 +724,7 @@ fun SettingsDiagnosticsScreen(
                     )
                     DiagLine(
                         "Local Wi-Fi WebSocket",
-                        if (localServerStatus.isWebSocketConnected) "Connected" else "Disconnected"
+                        if (ipInput.startsWith("https://", ignoreCase = true)) "Not used in cloud pilot" else if (localServerStatus.isWebSocketConnected) "Connected" else "Disconnected"
                     )
                     DiagLine(
                         "Firebase Admin (Server)",
