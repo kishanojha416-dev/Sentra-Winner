@@ -367,9 +367,19 @@ class SentraRepository(
                 null
             }
             val localReachable = localHealth?.reachable == true && pairingCode.isNotBlank()
+            val isCloudPilot = settings.localServerIp.startsWith("https://", ignoreCase = true)
+
+            if (isCloudPilot && !forceSmsFallback) {
+                if (manualTestChannel == ManualTestChannel.LOCAL_WIFI) {
+                    return BroadcastExecutionResult.Blocked("The hosted test pilot has no LAN WebSocket channel.")
+                }
+                if (!localReachable || localHealth?.firebaseReady != true) {
+                    return BroadcastExecutionResult.Blocked("Cloud test push is unavailable. Wake the test server, re-register, and check Firebase readiness. No alert or automatic SMS was dispatched.")
+                }
+            }
 
             if (localReachable && !forceSmsFallback) {
-                val deliveryPref = when (manualTestChannel) {
+                val deliveryPref = if (isCloudPilot) "FCM_ONLY" else when (manualTestChannel) {
                     ManualTestChannel.FIREBASE_PUSH -> "FCM_ONLY"
                     ManualTestChannel.LOCAL_WIFI -> "WEBSOCKET_ONLY"
                     else -> if (conn.isInternetAvailable && localHealth?.firebaseReady == true) "AUTO" else "WEBSOCKET_ONLY"
@@ -395,7 +405,7 @@ class SentraRepository(
                     deliveryPreference = deliveryPref,
                     smsEligibleRecipients = smsEligibleRecipients,
                     cellularAvailable = conn.simStatus.cellularServiceAvailable,
-                    allowSmsFallbackOnFailure = manualTestChannel == null
+                    allowSmsFallbackOnFailure = manualTestChannel == null && !isCloudPilot
                 )
             }
 
