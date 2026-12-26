@@ -1,0 +1,26 @@
+name: Publish SENTRA cloud pilot APK
+on:
+  push:
+    branches: [sentra-2/android-cloud-pilot]
+    paths: ['.github/workflows/publish-cloud-pilot-apk.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download the verified successful build artifact
+        run: |
+          set -euo pipefail
+          gh run download 51921945495 --repo "${GITHUB_REPOSITORY}" --name sentra-cloud-pilot-debug --dir apk
+          test -s apk/app-debug.apk
+          mv apk/app-debug.apk apk/sentra-cloud-pilot.apk
+          sha256sum apk/sentra-cloud-pilot.apk
+      - name: Publish a tagged prerelease with direct APK download
+        run: |
+          set -euo pipefail
+          gh release create sentra-2.0-cloud-pilot-test1 apk/sentra-cloud-pilot.apk --repo "${GITHUB_REPOSITORY}" --target 9947e366363e566a13a0fa1341d5e77ff3ce4658 --title "SENTRA 2.0 - Cloud Pilot Test APK" --prerelease --latest=false --notes "Controlled three-phone drill only. Verified Android build and core tests from workflow run 51921945495. HTTPS Render backend, case-sensitive masked pairing codes, cloud WebSocket disabled. Debug-signed; may require uninstalling the old app after backing up data. No service-account credentials are included. Not for real emergency operations."
