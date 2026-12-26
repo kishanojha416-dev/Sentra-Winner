@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("sentra.firebase")
 
-ANDROID_EMERGENCY_CHANNEL_ID = "sentra_emergency_alerts"
+ANDROID_EMERGENCY_CHANNEL_ID = "sentra_emergency_alerts_v2"
 DEFAULT_PROJECT_ID = "sentra-e9135"
 DEFAULT_EXPIRATION_MS = 24 * 60 * 60 * 1000
 
