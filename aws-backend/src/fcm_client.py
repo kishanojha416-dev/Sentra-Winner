@@ -199,11 +199,7 @@ class FcmHttpV1Client:
 
         secret_project_id = str(service_account_info.get("project_id", "")).strip()
         if self.project_id and secret_project_id and self.project_id != secret_project_id:
-            logger.warning(
-                "Configured FIREBASE_PROJECT_ID (%s) differs from service account project_id (%s); using service account project_id",
-                self.project_id,
-                secret_project_id,
-            )
+            raise FcmConfigurationError("Firebase service account project does not match configured FIREBASE_PROJECT_ID.")
         self._resolved_project_id = secret_project_id or self.project_id
         if not self._resolved_project_id:
             raise FcmConfigurationError("Firebase project_id could not be determined.")
