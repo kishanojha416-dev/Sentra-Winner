@@ -152,7 +152,12 @@ def create_app(db=None, fcm=None, codes=None, push_enabled=None):
         incident = req.incidentId.strip().upper() or "SNT" + secrets.token_hex(5).upper()
         existing = db.get_alert(incident)
         if existing:
-            return {"accepted":True,"duplicate":True,"incidentId":incident,"message":"Existing test incident; no resend","alert":existing}
+            return {"accepted":True,"duplicate":True,"incidentId":incident,
+                    "deliveryChannel":existing["dispatchChannel"],
+                    "targetedStudentsCount":existing["fcmAcceptedCount"]+existing["fcmFailedCount"],
+                    "fcmAcceptedCount":existing["fcmAcceptedCount"],"fcmFailedCount":existing["fcmFailedCount"],
+                    "wsDeliveredCount":existing["wsDeliveredCount"],"firebaseReady":ready(),
+                    "message":"Existing test incident; no resend","alert":existing}
         if time.monotonic() - last_alert < 60 and last_alert:
             raise HTTPException(429, "Allow 60 seconds between test drills.")
         zones = [z.strip()[:100] for z in req.targetZones if z.strip()]
@@ -165,10 +170,18 @@ def create_app(db=None, fcm=None, codes=None, push_enabled=None):
         alert, _ = db.create_alert(incident, req.emergencyType, req.severity, zones, text, "Campus Admin (DRILL)", int(time.time()*1000), "TEST_SAVED")
         accepted, failed, count = dispatch(alert, "EMERGENCY")
         channel = "FCM_PUSH" if count else "TEST_SAVED_NO_PUSH"
+        if not ready():
+            message = "Test saved; Firebase push unavailable. No notification sent."
+        elif not count:
+            message = "Test saved; no matching registered students. No notification sent."
+        elif not accepted:
+            message = "Test saved; Firebase accepted no notifications."
+        else:
+            message = "Test saved; FCM acceptance is not device delivery."
         db.update_alert_dispatch_stats(incident, channel, accepted, failed, 0)
         return {"accepted":True,"duplicate":False,"incidentId":incident,"deliveryChannel":channel,
                 "targetedStudentsCount":count,"fcmAcceptedCount":accepted,"fcmFailedCount":failed,
-                "wsDeliveredCount":0,"firebaseReady":ready(),"message":"Test saved; FCM acceptance is not device delivery." if count else "Test saved; no push sent.",
+                "wsDeliveredCount":0,"firebaseReady":ready(),"message":message,
                 "alert":db.get_alert(incident)}
 
     @app.get("/alerts/active")
