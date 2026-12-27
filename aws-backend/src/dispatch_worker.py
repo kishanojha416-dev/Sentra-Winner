@@ -220,7 +220,7 @@ def _process_sqs_record(
         return True
 
     # 1. Server-side Kill Switch check
-    if _is_env_true("DISPATCH_KILL_SWITCH", "false"):
+    if _is_env_true("DISPATCH_KILL_SWITCH", "true"):
         logger.warning("DISPATCH_KILL_SWITCH is active; aborting FCM dispatch for %s (%s)", emergency_id, event_type)
         delivery_logs_table.put_item(
             Item={

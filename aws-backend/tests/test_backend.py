@@ -313,6 +313,32 @@ class SentraBackendTests(unittest.TestCase):
         self.assertTrue(data["testMode"])
         self.assertEqual(data["firebaseProjectId"], "sentra-e9135")
 
+    def test_unassigned_cognito_user_cannot_access_campus_api(self):
+        for groups in ("", "UNRELATED"):
+            for method, resource, body in (
+                ("GET", "/emergencies", None),
+                ("POST", "/devices/register", {"fcmToken": "test-token-12345678901234567890"}),
+            ):
+                with self.subTest(groups=groups, resource=resource):
+                    resp = handler.lambda_handler(
+                        _api_event(method, resource, body=body, groups=groups), None
+                    )
+                    self.assertEqual(resp["statusCode"], 403)
+        self.assertEqual(len(self.ddb.Table("sentra-devices-test").items), 0)
+
+    def test_firebase_project_mismatch_is_rejected(self):
+        secret = json.dumps({
+            "type": "service_account", "project_id": "wrong-project",
+            "private_key": "MOCK", "client_email": "test@example.invalid",
+            "token_uri": "https://oauth2.googleapis.com/token",
+        })
+        client = fcm_client.FcmHttpV1Client(
+            secret_arn=os.environ["FIREBASE_SECRET_ARN"], project_id="sentra-e9135",
+            secrets_client=FakeSecretsManager(secret), http_session=FakeHttpSession([]),
+        )
+        with self.assertRaises(fcm_client.FcmConfigurationError):
+            client._load_credentials()
+
     def test_malformed_json_returns_400(self):
         resp = handler.lambda_handler(_api_event("POST", "/devices/register", body="{not-json"), None)
         self.assertEqual(resp["statusCode"], 400)

@@ -22,8 +22,9 @@ Authorized Admin Android App (Cognito JWT)
 ## 1. Deploy from AWS CloudShell (`ap-south-1`)
 
 ```bash
-unzip aws-backend.zip -d sentra-aws-backend
-cd sentra-aws-backend/aws-backend
+# Use the checked-out repository, not the historical ZIP archive.
+cd aws-backend
+python3 -m unittest discover -s tests -v
 sam validate --lint
 sam build
 sam deploy --guided
@@ -36,7 +37,7 @@ Recommended `sam deploy --guided` answers:
 - `FirebaseProjectId`: `sentra-e9135`
 - `BackendTestMode`: `true`
 - `MaxTestDevices`: `5`
-- `DispatchKillSwitch`: `false`
+- `DispatchKillSwitch`: `true` (keep push disabled during setup)
 - Confirm changes before deploy: `Y`
 - Allow SAM CLI IAM role creation: `Y`
 - Disable rollback: `N`
@@ -76,7 +77,17 @@ chmod +x scripts/*.sh
 ./scripts/approve-test-device.sh <userId-3>
 ```
 
-## 5. Emergency Kill Switch & Cleanup
+## 5. Enable dispatch for a controlled test only
+
+After confirming the Firebase secret, Cognito accounts, approved devices, and the absence of queued old test jobs, enable push explicitly:
+
+```bash
+sam deploy --parameter-overrides EnvironmentName=test FirebaseProjectId=sentra-e9135 BackendTestMode=true MaxTestDevices=5 DispatchKillSwitch=false
+```
+
+Check the change set before confirming. Use only consenting test phones; do not send real emergency messages during this pilot. After the drill, re-enable the kill switch using the command below. Cloud acceptance is not a device receipt.
+
+## 6. Emergency Kill Switch & Cleanup
 
 To immediately halt all server-side push dispatches without deleting the stack:
 ```bash

@@ -7,4 +7,4 @@ s3_prefix = "sentra-backend-test"
 region = "ap-south-1"
 confirm_changeset = true
 capabilities = "CAPABILITY_IAM"
-parameter_overrides = "EnvironmentName=\"test\" FirebaseProjectId=\"sentra-e9135\" BackendTestMode=\"true\" MaxTestDevices=\"5\" DispatchKillSwitch=\"false\""
+parameter_overrides = "EnvironmentName=\"test\" FirebaseProjectId=\"sentra-e9135\" BackendTestMode=\"true\" MaxTestDevices=\"5\" DispatchKillSwitch=\"true\""
